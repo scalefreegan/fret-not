@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { spokenBlocks, type SpeakableWord } from "../shared/tts/speakable.ts";
+import { plainSpoken, spokenBlocks, type SpeakableWord } from "../shared/tts/speakable.ts";
 import { cx } from "./ui.tsx";
 
 // The small markdown subset lessons are written in (docs/CONTENT.md):
@@ -66,6 +66,15 @@ export function Markdown({ source }: { source: string }) {
   return <div className="prose-lesson">{out}</div>;
 }
 
+/** A plain-text run (not markdown) with the same word-by-word highlight as
+ *  SpokenMarkdown, for text outside a lesson's blocks that the narrator
+ *  still reads aloud — its title and summary. `startIndex` keeps word
+ *  indices contiguous with another such run spoken as the same passage
+ *  (the summary continues where the title's words left off). */
+export function SpokenPlainText({ text, startIndex = 0, activeWord, keyBase }: { text: string; startIndex?: number; activeWord?: number | null; keyBase: string }) {
+  return <>{renderWords(plainSpoken(text, startIndex), activeWord, keyBase)}</>;
+}
+
 /** Same markdown subset as Markdown, for Listen mode: each word is its own
  *  span (built from shared/tts/speakable.ts's spokenBlocks, which segments
  *  the same way this file's own block loop above does) so `activeWord` —
@@ -79,7 +88,12 @@ function renderWords(words: SpeakableWord[], activeWord: number | null | undefin
   words.forEach((w, j) => {
     if (j > 0) out.push(" ");
     out.push(
-      <span key={`${keyBase}-${j}`} data-word={w.index} className={cx(w.bold && "font-bold", w.index === activeWord && "rounded-sm bg-accent-soft px-0.5")}>
+      // Solid accent, not accent-soft: a block quote's own background *is*
+      // accent-soft (see .prose-lesson blockquote in index.css), so a soft
+      // highlight would vanish right where the narrator stops to read a key
+      // idea. Solid accent + its ink colour stays visible on every block
+      // background the lesson prose can sit on.
+      <span key={`${keyBase}-${j}`} data-word={w.index} className={cx(w.bold && "font-bold", w.index === activeWord && "rounded-sm bg-accent px-0.5 text-accent-ink")}>
         {w.text}
       </span>,
     );

@@ -120,6 +120,30 @@ export function speakableText(source: string): Speakable {
   return { text, boldRanges };
 }
 
+/** A plain-text run (no markdown) split into words with a running global
+ *  index, for passages speakableText/spokenBlocks don't cover because
+ *  they're not the lesson's markdown body — a lesson's title and summary
+ *  are plain strings (docs/CONTENT.md: "Short.", "One sentence."). Takes
+ *  `startIndex` so a caller can keep indices contiguous across more than
+ *  one such run spoken as one passage (e.g. title then summary), matching
+ *  how the TTS alignment numbers words for the whole passage sent to
+ *  speak(). */
+export function plainSpoken(text: string, startIndex = 0): SpeakableWord[] {
+  const words: SpeakableWord[] = [];
+  const re = /\S+/g;
+  let index = startIndex;
+  for (let m = re.exec(text); m; m = re.exec(text)) words.push({ text: m[0], index: index++, bold: false });
+  return words;
+}
+
+/** A lesson's title and summary as one passage to speak. A title without
+ *  end punctuation gets a full stop, so the voice pauses before the summary;
+ *  it attaches to the title's last word, so word indices do not move. */
+export function spokenIntro(title: string, summary: string): string {
+  const t = title.trim();
+  return `${/[.!?:…]$/.test(t) ? t : `${t}.`} ${summary.trim()}`.trim();
+}
+
 /** Like speakableText, but keeping block structure and splitting each
  *  block's plain text into words with a running global index — what a
  *  listening Markdown renderer needs to show the same blocks (headings,
