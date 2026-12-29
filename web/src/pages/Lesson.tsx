@@ -3,10 +3,10 @@ import type { Content, Lesson } from "../../shared/content.ts";
 import type { Question } from "../../shared/exercise-types.ts";
 import { generateQuestions } from "../../shared/exercises.ts";
 import { isLessonDone, isMastered, LESSON_DONE_SCORE } from "../../shared/progress.ts";
-import { speakableText } from "../../shared/tts/speakable.ts";
+import { plainSpoken, speakableText } from "../../shared/tts/speakable.ts";
 import { backTarget, nextStop, skipTarget, type StopKind } from "../../shared/tts/transport.ts";
 import { ExerciseRunner, type Answered } from "../exercises/Runner.tsx";
-import { Markdown, SpokenMarkdown } from "../markdown.tsx";
+import { Markdown, SpokenMarkdown, SpokenPlainText } from "../markdown.tsx";
 import { go, href, scrollTop } from "../router.ts";
 import { useAnswerSaver, useAppData } from "../app-data.ts";
 import { useListen } from "../listen-data.ts";
@@ -77,14 +77,31 @@ export function LessonPage({ lesson, onAnswer }: { lesson: Lesson; onAnswer?: (a
   // web/shared/tts/transport.ts.
   const listen = useListen();
   const [activeBlock, setActiveBlock] = useState<number | null>(null);
+  // Whether the narrator is on the title+summary intro rather than a block
+  // (activeBlock stays null then — the intro isn't in lesson.blocks).
+  const [introActive, setIntroActive] = useState(false);
   const [activeWord, setActiveWord] = useState<number | null>(null);
   const [waitingAt, setWaitingAt] = useState<number | null>(null);
-  const kinds = useMemo<StopKind[]>(() => lesson.blocks.map((b) => (b.type === "widget" ? "widget" : speakableText(b.markdown).text.trim() ? "text" : "empty")), [lesson]);
+  // kinds[0] is the title+summary intro (header, not a block — see below);
+  // kinds[i + 1] is lesson.blocks[i]. Always "text": every lesson has a
+  // title. One combined stop, like any other prose block, rather than two,
+  // so Back/Skip treat it the same way they treat a paragraph.
+  const kinds = useMemo<StopKind[]>(
+    () => ["text", ...lesson.blocks.map((b) => (b.type === "widget" ? "widget" : speakableText(b.markdown).text.trim() ? "text" : "empty"))],
+    [lesson],
+  );
+  // Title and summary are one passage (one TTS alignment), so the summary's
+  // word indices continue where the title's left off.
+  const summaryStart = useMemo(() => plainSpoken(lesson.title).length, [lesson]);
+  // Joined with a single space, the same way speakableText joins blocks of
+  // one passage — the title and summary read as two sentences back to back.
+  const introText = useMemo(() => [lesson.title, lesson.summary].filter((s) => s.trim()).join(" "), [lesson]);
   /** Where the narration is, for the transport (read outside a render). */
   const place = useRef<number | null>(null);
   const clear = useCallback(() => {
     place.current = null;
     setActiveBlock(null);
+    setIntroActive(false);
     setActiveWord(null);
     setWaitingAt(null);
   }, []);
@@ -97,20 +114,30 @@ export function LessonPage({ lesson, onAnswer }: { lesson: Lesson; onAnswer?: (a
         return;
       }
       place.current = idx;
-      const b = lesson.blocks[idx];
+      if (idx === 0) {
+        setWaitingAt(null);
+        setActiveBlock(null);
+        setIntroActive(true);
+        setActiveWord(null);
+        listen.speak(introText, { onWord: setActiveWord, onEnd: () => goTo(idx + 1), onError: () => goTo(idx + 1) });
+        return;
+      }
+      const b = lesson.blocks[idx - 1];
       if (b.type === "widget") {
         listen.stop();
-        setWaitingAt(idx);
+        setWaitingAt(idx - 1);
         setActiveBlock(null);
+        setIntroActive(false);
         setActiveWord(null);
         return;
       }
       setWaitingAt(null);
-      setActiveBlock(idx);
+      setActiveBlock(idx - 1);
+      setIntroActive(false);
       setActiveWord(null);
       listen.speak(speakableText(b.markdown).text, { onWord: setActiveWord, onEnd: () => goTo(idx + 1), onError: () => goTo(idx + 1) });
     },
-    [lesson, kinds, listen, clear],
+    [lesson, kinds, listen, clear, introText],
   );
   // The transport's Start/Back/Skip/Stop for this lesson, while it is being
   // read. Through a ref, so registering does not churn with every word.
@@ -184,8 +211,16 @@ export function LessonPage({ lesson, onAnswer }: { lesson: Lesson; onAnswer?: (a
           <TrackBadge track={lesson.track} />
           {done && (!isLessonDone(done) ? <span className="font-semibold text-warn">tried · best {Math.round(done.bestScore * 100)}% · done at {Math.round(LESSON_DONE_SCORE * 100)}%</span> : <span className="font-semibold text-good">✓ done{done.bestScore < 1 ? ` · best ${Math.round(done.bestScore * 100)}%` : ""}</span>)}
         </div>
-        <h1 className="text-3xl leading-tight font-bold text-fg sm:text-4xl">{lesson.title}</h1>
-        <p className="mt-2 text-lg text-fg-2">{lesson.summary}</p>
+        <h1 className="text-3xl leading-tight font-bold text-fg sm:text-4xl">
+          {listen.on ? <SpokenPlainText text={lesson.title} activeWord={introActive ? activeWord : null} keyBase="title" /> : lesson.title}
+        </h1>
+        <p className="mt-2 text-lg text-fg-2">
+          {listen.on ? (
+            <SpokenPlainText text={lesson.summary} startIndex={summaryStart} activeWord={introActive ? activeWord : null} keyBase="summary" />
+          ) : (
+            lesson.summary
+          )}
+        </p>
       </header>
 
       {phase === "read" && (
@@ -199,7 +234,10 @@ export function LessonPage({ lesson, onAnswer }: { lesson: Lesson; onAnswer?: (a
               )}
               {waitingAt === i && (
                 <div className="my-4 flex justify-center">
-                  <Button variant="primary" onClick={() => goTo(i + 1)}>▶ Continue reading</Button>
+                  {/* i is lesson.blocks' own index; kinds/goTo are offset by
+                      one for the intro stop at kinds[0], so the next search
+                      starts one past this block's own kinds slot (i + 1). */}
+                  <Button variant="primary" onClick={() => goTo(i + 2)}>▶ Continue reading</Button>
                 </div>
               )}
             </div>

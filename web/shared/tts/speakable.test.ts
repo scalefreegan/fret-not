@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { speakableText, spokenBlocks } from "./speakable.ts";
+import { plainSpoken, speakableText, spokenBlocks } from "./speakable.ts";
 
 const boldWords = (source: string) => {
   const { text, boldRanges } = speakableText(source);
@@ -72,4 +72,14 @@ test("spokenBlocks' global word order matches speakableText's plain text split o
   const { text } = speakableText(source);
   const flat = spokenBlocks(source).flatMap((b) => b.words.map((w) => w.text));
   assert.deepEqual(flat, text.split(" "));
+});
+
+test("plainSpoken numbers a title and summary as the one passage they are spoken as", () => {
+  const title = "Pitch is frequency";
+  const summary = "Faster vibration sounds higher.";
+  const first = plainSpoken(title);
+  const words = [...first, ...plainSpoken(summary, first.length)];
+  assert.deepEqual(words.map((w) => w.text), `${title} ${summary}`.split(" "));
+  assert.deepEqual(words.map((w) => w.index), words.map((_, i) => i));
+  assert.deepEqual(plainSpoken("  "), []);
 });
