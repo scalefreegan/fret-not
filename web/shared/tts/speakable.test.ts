@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { plainSpoken, speakableText, spokenBlocks } from "./speakable.ts";
+import { plainSpoken, speakableText, spokenBlocks, spokenIntro } from "./speakable.ts";
 
 const boldWords = (source: string) => {
   const { text, boldRanges } = speakableText(source);
@@ -79,7 +79,10 @@ test("plainSpoken numbers a title and summary as the one passage they are spoken
   const summary = "Faster vibration sounds higher.";
   const first = plainSpoken(title);
   const words = [...first, ...plainSpoken(summary, first.length)];
-  assert.deepEqual(words.map((w) => w.text), `${title} ${summary}`.split(" "));
+  const spoken = spokenIntro(title, summary);
+  assert.equal(spoken, "Pitch is frequency. Faster vibration sounds higher.", "a pause after the title");
+  assert.equal(spoken.split(" ").length, words.length, "the added full stop is not a word of its own");
+  assert.equal(spokenIntro("What is a chord?", summary), `What is a chord? ${summary}`);
   assert.deepEqual(words.map((w) => w.index), words.map((_, i) => i));
   assert.deepEqual(plainSpoken("  "), []);
 });

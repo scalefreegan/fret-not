@@ -136,6 +136,14 @@ export function plainSpoken(text: string, startIndex = 0): SpeakableWord[] {
   return words;
 }
 
+/** A lesson's title and summary as one passage to speak. A title without
+ *  end punctuation gets a full stop, so the voice pauses before the summary;
+ *  it attaches to the title's last word, so word indices do not move. */
+export function spokenIntro(title: string, summary: string): string {
+  const t = title.trim();
+  return `${/[.!?:…]$/.test(t) ? t : `${t}.`} ${summary.trim()}`.trim();
+}
+
 /** Like speakableText, but keeping block structure and splitting each
  *  block's plain text into words with a running global index — what a
  *  listening Markdown renderer needs to show the same blocks (headings,

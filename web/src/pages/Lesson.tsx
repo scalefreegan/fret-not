@@ -3,7 +3,7 @@ import type { Content, Lesson } from "../../shared/content.ts";
 import type { Question } from "../../shared/exercise-types.ts";
 import { generateQuestions } from "../../shared/exercises.ts";
 import { isLessonDone, isMastered, LESSON_DONE_SCORE } from "../../shared/progress.ts";
-import { plainSpoken, speakableText } from "../../shared/tts/speakable.ts";
+import { plainSpoken, speakableText, spokenIntro } from "../../shared/tts/speakable.ts";
 import { backTarget, nextStop, skipTarget, type StopKind } from "../../shared/tts/transport.ts";
 import { ExerciseRunner, type Answered } from "../exercises/Runner.tsx";
 import { Markdown, SpokenMarkdown, SpokenPlainText } from "../markdown.tsx";
@@ -93,9 +93,7 @@ export function LessonPage({ lesson, onAnswer }: { lesson: Lesson; onAnswer?: (a
   // Title and summary are one passage (one TTS alignment), so the summary's
   // word indices continue where the title's left off.
   const summaryStart = useMemo(() => plainSpoken(lesson.title).length, [lesson]);
-  // Joined with a single space, the same way speakableText joins blocks of
-  // one passage — the title and summary read as two sentences back to back.
-  const introText = useMemo(() => [lesson.title, lesson.summary].filter((s) => s.trim()).join(" "), [lesson]);
+  const introText = useMemo(() => spokenIntro(lesson.title, lesson.summary), [lesson]);
   /** Where the narration is, for the transport (read outside a render). */
   const place = useRef<number | null>(null);
   const clear = useCallback(() => {
